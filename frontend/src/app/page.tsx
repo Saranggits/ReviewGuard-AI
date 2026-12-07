@@ -24,8 +24,8 @@ export default function HomePage() {
     };
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      const response = await fetch(`${apiUrl}/api/v1/predictions/`, {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
+      const response = await fetch(`${apiUrl}/api/v1/predictions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -205,11 +205,11 @@ export default function HomePage() {
           <div className="flex justify-center space-x-6 text-sm text-gray-500">
             <div className="flex items-center space-x-1">
               <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-              <span>Backend API: localhost:8000</span>
+              <span>Backend API: connected</span>
             </div>
             <div className="flex items-center space-x-1">
               <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-              <span>Frontend: localhost:3000</span>
+              <span>Frontend: Next.js</span>
             </div>
           </div>
           <p className="text-xs text-gray-400">

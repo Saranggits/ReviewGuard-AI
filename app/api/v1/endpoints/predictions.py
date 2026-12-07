@@ -17,6 +17,7 @@ from app.services.ml_service import ml_service
 router = APIRouter()
 
 
+@router.post("", response_model=PredictionResponse, include_in_schema=False)
 @router.post("/", response_model=PredictionResponse)
 async def create_prediction(
     *,
