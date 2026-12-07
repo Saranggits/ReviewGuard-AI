@@ -31,7 +31,10 @@ class Settings(BaseSettings):
     CACHE_TTL: int = 3600
     
     # CORS
-    BACKEND_CORS_ORIGINS: List[str] = ["*"]
+    BACKEND_CORS_ORIGINS: List[str] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
     
     # Logging
     LOG_LEVEL: str = "INFO"

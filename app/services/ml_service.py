@@ -5,7 +5,6 @@ from typing import Tuple, Optional
 import nltk
 import string
 from nltk.corpus import stopwords
-from nltk.tokenize import RegexpTokenizer
 from nltk.stem import WordNetLemmatizer
 
 from app.core.config import settings
@@ -13,8 +12,23 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 
+def _ensure_nltk_data() -> None:
+    """Ensure required NLTK corpora and tokenizers are available before use."""
+    resources = (
+        ("tokenizers/punkt", "punkt"),
+        ("corpora/stopwords", "stopwords"),
+        ("corpora/wordnet", "wordnet"),
+    )
+    for resource_path, package_name in resources:
+        try:
+            nltk.data.find(resource_path)
+        except LookupError:
+            nltk.download(package_name, quiet=True)
+
+
 class MLService:
     def __init__(self):
+        _ensure_nltk_data()
         self.classifier = None
         self.lemmatizer = WordNetLemmatizer()
         self.stop_words = set(stopwords.words('english'))
@@ -38,28 +52,28 @@ class MLService:
 
     def _preprocess_text(self, text: str) -> list:
         """Preprocess text for prediction"""
-        filtered_tokens = []
         lemmatized_tokens = []
         text = text.translate(self.table)
-        
-        for w in text.split(" "):
-            if w.lower() not in self.stop_words:
-                lemmatized_tokens.append(self.lemmatizer.lemmatize(w.lower()))
-        
+
+        for w in text.split():
+            lower_w = w.lower()
+            if lower_w and lower_w not in self.stop_words:
+                lemmatized_tokens.append(self.lemmatizer.lemmatize(lower_w))
+
         filtered_tokens = [' '.join(l) for l in nltk.bigrams(lemmatized_tokens)] + lemmatized_tokens
         return filtered_tokens
 
     def _create_feature_vector(
         self,
-        rating: str,
+        rating: int,
         verified_purchase: bool,
         product_category: str,
         tokens: list
     ) -> dict:
         """Convert input to feature vector"""
         feature_dict = {}
-        
-        feature_dict["R"] = 1
+
+        feature_dict["R"] = int(rating)
         feature_dict["VP"] = 1 if verified_purchase else 0
         
         if product_category not in feature_dict:
@@ -89,23 +103,28 @@ class MLService:
 
             # Preprocess the input
             input_data = review_text.rstrip()
-            rating_str = str(rating)
-            
+
             # Create feature vector
             tokens = self._preprocess_text(input_data)
             feature_vector = self._create_feature_vector(
-                rating_str,
+                rating,
                 verified_purchase,
                 category,
                 tokens
             )
-            
+
             # Make prediction
             prediction = self.classifier.classify_many([feature_vector])
-            
+
             result = "real" if prediction[0] == 1 else "fake"
-            confidence = 0.85  # Placeholder - can be enhanced with actual confidence scores
-            
+            confidence = 0.85
+            if hasattr(self.classifier, "prob_classify_many"):
+                try:
+                    prob_dist = self.classifier.prob_classify_many([feature_vector])[0]
+                    confidence = round(float(prob_dist.prob(prediction[0])), 4)
+                except Exception:
+                    pass
+
             return result, confidence
             
         except Exception as e:
@@ -119,19 +138,3 @@ class MLService:
 
 # Initialize the ML service
 ml_service = MLService()
-
-# Download required NLTK data
-try:
-    nltk.data.find('tokenizers/punkt')
-except LookupError:
-    nltk.download('punkt')
-
-try:
-    nltk.data.find('corpora/stopwords')
-except LookupError:
-    nltk.download('stopwords')
-
-try:
-    nltk.data.find('corpora/wordnet')
-except LookupError:
-    nltk.download('wordnet')

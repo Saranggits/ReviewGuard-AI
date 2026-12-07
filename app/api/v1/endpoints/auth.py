@@ -8,6 +8,7 @@ from app.core import security
 from app.core.config import settings
 from app.crud import user as crud_user
 from app.api.v1.schemas.auth import Token
+from app.api.v1.schemas.user import UserCreate
 
 router = APIRouter()
 
@@ -16,18 +17,16 @@ router = APIRouter()
 async def register(
     *,
     db: AsyncSession = Depends(deps.get_db),
-    email: str,
-    password: str,
+    user_in: UserCreate,
 ) -> dict:
     """Register a new user."""
-    user = await crud_user.get_by_email(db, email=email)
+    user = await crud_user.get_by_email(db, email=user_in.email)
     if user:
         raise HTTPException(
             status_code=400,
             detail="Email already registered",
         )
     
-    user_in = {"email": email, "password": password}
     user = await crud_user.create(db, obj_in=user_in)
     
     return {"message": "User created successfully", "user_id": str(user.id)}

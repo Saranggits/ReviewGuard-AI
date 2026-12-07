@@ -1,10 +1,11 @@
 from typing import Optional
+from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import deps
-from app.core.security import verify_token
 from app.crud import prediction as crud_prediction
+from app.models.user import User
 from app.api.v1.schemas.prediction import (
     PredictionCreate,
     PredictionResponse,
@@ -21,7 +22,7 @@ async def create_prediction(
     *,
     db: AsyncSession = Depends(deps.get_db),
     prediction_in: PredictionCreate,
-    current_user_email: Optional[str] = Depends(verify_token),
+    current_user: Optional[User] = Depends(deps.get_current_user_optional),
 ) -> PredictionResponse:
     """Create a new prediction."""
     try:
@@ -37,7 +38,9 @@ async def create_prediction(
         prediction = await crud_prediction.create_with_user(
             db,
             obj_in=prediction_in,
-            user_id=current_user_email,
+            prediction_result=result,
+            confidence_score=confidence,
+            user_id=current_user.id if current_user else None,
         )
         
         return PredictionResponse(
@@ -47,8 +50,8 @@ async def create_prediction(
             rating=prediction.rating,
             verified_purchase=prediction.verified_purchase,
             category=prediction.category,
-            prediction_result=result,
-            confidence_score=confidence,
+            prediction_result=prediction.prediction_result,
+            confidence_score=prediction.confidence_score,
             model_version=prediction.model_version,
             created_at=prediction.created_at,
         )
@@ -62,10 +65,10 @@ async def read_predictions(
     db: AsyncSession = Depends(deps.get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
-    current_user_email: Optional[str] = Depends(verify_token),
+    current_user: Optional[User] = Depends(deps.get_current_user_optional),
 ) -> PredictionList:
     """Get predictions for the current user."""
-    if not current_user_email:
+    if not current_user:
         # Return anonymous predictions
         predictions = await crud_prediction.get_multi(
             db, skip=skip, limit=limit
@@ -74,9 +77,9 @@ async def read_predictions(
     else:
         # Return user-specific predictions
         predictions = await crud_prediction.get_user_predictions(
-            db, user_id=current_user_email, skip=skip, limit=limit
+            db, user_id=current_user.id, skip=skip, limit=limit
         )
-        total = await crud_prediction.count(db, user_id=current_user_email)
+        total = await crud_prediction.count(db, user_id=current_user.id)
     
     items = [
         PredictionResponse(
@@ -94,7 +97,7 @@ async def read_predictions(
         for prediction in predictions
     ]
     
-    pages = (total + limit - 1) // limit
+    pages = (total + limit - 1) // limit if total > 0 else 0
     
     return PredictionList(
         items=items,
@@ -108,11 +111,11 @@ async def read_predictions(
 @router.get("/stats", response_model=PredictionStats)
 async def get_prediction_stats(
     db: AsyncSession = Depends(deps.get_db),
-    current_user_email: Optional[str] = Depends(verify_token),
+    current_user: Optional[User] = Depends(deps.get_current_user_optional),
 ) -> PredictionStats:
     """Get prediction statistics."""
     stats = await crud_prediction.get_stats(
-        db, user_id=current_user_email
+        db, user_id=current_user.id if current_user else None
     )
     
     return PredictionStats(**stats)
@@ -120,9 +123,9 @@ async def get_prediction_stats(
 
 @router.get("/{prediction_id}", response_model=PredictionResponse)
 async def read_prediction(
-    prediction_id: str,
+    prediction_id: UUID,
     db: AsyncSession = Depends(deps.get_db),
-    current_user_email: Optional[str] = Depends(verify_token),
+    current_user: Optional[User] = Depends(deps.get_current_user_optional),
 ) -> PredictionResponse:
     """Get a specific prediction."""
     prediction = await crud_prediction.get(db, id=prediction_id)
@@ -130,7 +133,7 @@ async def read_prediction(
         raise HTTPException(status_code=404, detail="Prediction not found")
     
     # Check if user owns this prediction
-    if current_user_email and str(prediction.user_id) != str(current_user_email):
+    if prediction.user_id and (not current_user or prediction.user_id != current_user.id):
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
     return PredictionResponse(

@@ -1,6 +1,7 @@
 from typing import List, Optional
+from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, case
 
 from app.crud.base import CRUDBase
 from app.models.prediction import Prediction
@@ -12,7 +13,7 @@ class CRUDPrediction(CRUDBase[Prediction, PredictionCreate, PredictionUpdate]):
         self,
         db: AsyncSession,
         *,
-        user_id: str,
+        user_id: UUID,
         skip: int = 0,
         limit: int = 100,
     ) -> List[Prediction]:
@@ -30,18 +31,18 @@ class CRUDPrediction(CRUDBase[Prediction, PredictionCreate, PredictionUpdate]):
         self,
         db: AsyncSession,
         *,
-        user_id: Optional[str] = None,
+        user_id: Optional[UUID] = None,
     ) -> dict:
         statement = select(
             func.count(Prediction.id).label("total"),
             func.sum(
-                func.case(
+                case(
                     (Prediction.prediction_result == "real", 1),
                     else_=0,
                 )
             ).label("real_count"),
             func.sum(
-                func.case(
+                case(
                     (Prediction.prediction_result == "fake", 1),
                     else_=0,
                 )
@@ -67,11 +68,15 @@ class CRUDPrediction(CRUDBase[Prediction, PredictionCreate, PredictionUpdate]):
         db: AsyncSession,
         *,
         obj_in: PredictionCreate,
-        user_id: Optional[str] = None,
+        prediction_result: str,
+        confidence_score: Optional[float] = None,
+        user_id: Optional[UUID] = None,
     ) -> Prediction:
         db_obj = Prediction(
             **obj_in.model_dump(),
             user_id=user_id,
+            prediction_result=prediction_result,
+            confidence_score=confidence_score,
         )
         db.add(db_obj)
         await db.commit()

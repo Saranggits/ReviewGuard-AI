@@ -5,7 +5,7 @@ from uuid import UUID
 
 
 class PredictionBase(BaseModel):
-    review_text: str = Field(..., min_length=1, max_length=5000)
+    review_text: str = Field(..., min_length=10, max_length=5000)
     rating: int = Field(..., ge=1, le=5)
     verified_purchase: bool
     category: str = Field(..., min_length=1, max_length=100)

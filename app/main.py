@@ -107,7 +107,7 @@ async def predict_frontend(
         return f"Review is {result.title()}|Confidence: {confidence * 100:.0f}%"
         
     except Exception as e:
-        return f"Error: {str(e)}"
+        return HTMLResponse(content=f"Error: {str(e)}", status_code=500)
 
 
 # API Root endpoint

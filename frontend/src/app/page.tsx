@@ -5,30 +5,49 @@ import { useState } from 'react';
 export default function HomePage() {
   const [prediction, setPrediction] = useState('');
   const [confidence, setConfidence] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    
+    setErrorMsg('');
+    setPrediction('');
+    setConfidence('');
+
     const formData = new FormData(e.target as HTMLFormElement);
-    
+    const payload = {
+      review_text: String(formData.get('news') || ''),
+      rating: Number(formData.get('rating') || 5),
+      verified_purchase: formData.get('verified_options') === 'Y',
+      category: String(formData.get('category_options') || 'Electronics'),
+    };
+
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      const response = await fetch(`${apiUrl}/predict`, {
+      const response = await fetch(`${apiUrl}/api/v1/predictions/`, {
         method: 'POST',
-        body: formData,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
       });
-      
-      const html = await response.text();
-      // Extract prediction result from HTML response
-      const match = html.match(/Review is (Real|Fake)/);
-      setPrediction(match ? match[0] : 'Unable to get prediction');
-      const confidenceMatch = html.match(/Confidence: (\d+)%/);
-      setConfidence(confidenceMatch ? confidenceMatch[1] : '');
+
+      const data = await response.json();
+      if (!response.ok) {
+        const detail = typeof data?.detail === 'string'
+          ? data.detail
+          : 'Failed to analyze review';
+        throw new Error(detail);
+      }
+
+      const label = data.prediction_result === 'real' ? 'Real' : 'Fake';
+      setPrediction(`Review is ${label}`);
+      if (typeof data.confidence_score === 'number') {
+        setConfidence(String(Math.round(data.confidence_score * 100)));
+      }
     } catch (error) {
-      setPrediction('Error making prediction');
-      setConfidence('');
+      setErrorMsg(error instanceof Error ? error.message : 'Error making prediction');
     } finally {
       setIsLoading(false);
     }
@@ -43,9 +62,12 @@ export default function HomePage() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
-          <h1 className="text-4xl font-bold mb-4 text-gray-900 bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-            Fake ReviewGuard AI
-          </h1>
+         <h1 className="mb-4 bg-gradient-to-r from-cyan-400 via-blue-500 to-fuchsia-500 bg-clip-text text-4xl font-black tracking-tight text-transparent drop-shadow-[0_0_12px_rgba(34,211,238,0.55)] sm:text-5xl md:text-6xl">
+               ReviewGuard AI
+         </h1>
+          <h2 className="text-xl font-semibold text-gray-800 mb-2">
+            Detect Fake Reviews with AI
+          </h2>
           <p className="text-lg text-gray-600 max-w-2xl mx-auto leading-relaxed">
             Advanced AI-powered system to detect fake & genuine reviews with high accuracy
           </p>
@@ -61,10 +83,11 @@ export default function HomePage() {
               id="news"
               placeholder="Enter the review text you want to analyze..."
               rows={6}
+              minLength={10}
               className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 resize-none text-gray-700 placeholder-gray-400"
               required
             />
-            <p className="text-xs text-gray-500">Minimum 11 characters required for accurate analysis</p>
+            <p className="text-xs text-gray-500">Minimum 10 characters required for accurate analysis</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -145,6 +168,12 @@ export default function HomePage() {
             )}
           </button>
         </form>
+
+        {errorMsg && (
+          <div className="mt-8 p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm font-medium">
+            {errorMsg}
+          </div>
+        )}
 
         {prediction && (
           <div className="mt-8 p-6 bg-gradient-to-r from-gray-50 to-gray-100 rounded-xl border border-gray-200">
