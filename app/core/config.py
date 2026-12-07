@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     @validator("DATABASE_URL", pre=True)
     def build_database_url(cls, v: Optional[str], values: dict) -> str:
         if isinstance(v, str):
+            if v.startswith("postgres://"):
+                return v.replace("postgres://", "postgresql+asyncpg://", 1)
+            if v.startswith("postgresql://"):
+                return v.replace("postgresql://", "postgresql+asyncpg://", 1)
             return v
         return PostgresDsn.build(
             scheme="postgresql+asyncpg",
